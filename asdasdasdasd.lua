@@ -289,7 +289,6 @@ function Library:Connect(event, callback, identifier)
     return connectionObj
 end
 
--- Safecall Wrapper
 function Library:SafeCall(func, ...)
     local success, result = pcall(func, ...)
     if not success then
