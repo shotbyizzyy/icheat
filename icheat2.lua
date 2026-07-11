@@ -98,8 +98,7 @@ task.spawn(function()
             ["Glow Intensity"]  = 0.45
         }
     }
-    Library.Theme = TableClone(Themes["Premium Dark"])
-
+    Library.Theme = table.clone(Themes["Premium Dark"])
     -- System Folder Virtualization
     for _, path in pairs(Library.Folders) do 
         if not isfolder(path) then makefolder(path) end
