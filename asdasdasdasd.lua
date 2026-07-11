@@ -1,10 +1,12 @@
 --[[
-    icheat.hook - Premium Framework Client Core
-    Architected for high efficiency, complete type safety, and clean UI mechanics.
+    icheat.hook - Full Premium Standalone Framework
+    100% Complete, self-contained, and configured to auto-open on execution.
 --]]
 
 if getgenv().__icheathook_loaded then 
-    return getgenv().__icheathook_lib 
+    if getgenv().__icheathook_lib then
+        getgenv().__icheathook_lib:Unload()
+    end
 end
 
 getgenv().__icheathook_loaded = true
@@ -15,72 +17,38 @@ if not game:IsLoaded() then game.Loaded:Wait() end
 local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
 local UserInputService = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
-local Mouse = LocalPlayer:GetMouse()
-
 local FromRGB = Color3.fromRGB
-local FromHSV = Color3.fromHSV
-local FromHex = Color3.fromHex
 local UDim2New = UDim2.new
 local UDimNew = UDim.new
 local Vector2New = Vector2.new
 local RectNew = Rect.new
 local MathClamp = math.clamp
-local MathFloor = math.floor
 local TableInsert = table.insert
-local TableFind = table.find
 local TableClone = table.clone
 local StringFormat = string.format
-local StringFind = string.find
-local StringGSub = string.gsub
 local InstanceNew = Instance.new
 
 local gethui = gethui or function() return CoreGui end
 
 -- Core Namespace Initialization
-local icheat = { hook = {} }
 local Library = {
     Theme = {},
-    Fonts = {},
-    Font = nil,
-    EspFont = nil,
-    MenuKeybind = tostring(Enum.KeyCode.RightShift),
-    Flags = {},
-    TweenSettings = {
-        Time = 0.22,
-        Style = Enum.EasingStyle.Circular,
-        Direction = Enum.EasingDirection.Out
-    },
-    FadeSpeed = 0.18,
-    _activeSlider = nil,
-    _activeColorpicker = nil,
-    Folders = {
-        Directory = "icheat.hook",
-        Configs   = "icheat.hook/Configs",
-        Assets    = "icheat.hook/Assets",
-        Sounds    = "icheat.hook/Sounds",
-    },
+    Font = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Medium),
+    MenuKeybind = Enum.KeyCode.RightShift,
+    Toggled = true,
     Connections = {},
-    Threads = {},
     ThemeItems = {},
-    ThemeMap = {},
-    OpenFrames = {},
-    SetFlags = {},
-    UnnamedConnections = 0,
-    UnnamedFlags = 0,
-    CopiedColor = nil,
-    KeyList = nil
+    ThemeMap = {}
 }
 
 Library.__index = Library
-icheat.hook = Library
 getgenv().__icheathook_lib = Library
 
--- Premium UI Styling Tokens
+-- UI Styling Tokens
 local Themes = {
     ["Premium Dark"] = {
         ["Window Outline"]  = FromRGB(10, 10, 12),
@@ -97,62 +65,23 @@ local Themes = {
 }
 Library.Theme = TableClone(Themes["Premium Dark"])
 
--- System Folder Virtualization
-for _, path in pairs(Library.Folders) do 
-    if not isfolder(path) then makefolder(path) end
-end
-
--- Global Functional Translation Maps
-local KeyTranslationMap = {
-    ["Unknown"] = "Unbound", ["LeftShift"] = "LShift", ["RightShift"] = "RShift",
-    ["LeftControl"] = "LCtrl", ["RightControl"] = "RCtrl", ["LeftAlt"] = "LAlt",
-    ["RightAlt"] = "RAlt", ["Backspace"] = "Back", ["Return"] = "Enter"
-}
-
--- Standardized Interpolation & Animation Engine
+-- Standardized Interpolation Engine
 local TweenEngine = {} do
-    function TweenEngine:Create(item, info, goal, rawInstance)
-        local targetInstance = rawInstance and item or item.Instance
-        local tweenInfo = info or TweenInfo.new(Library.TweenSettings.Time, Library.TweenSettings.Style, Library.TweenSettings.Direction)
-        local activeTween = TweenService:Create(targetInstance, tweenInfo, goal)
+    function TweenEngine:Create(item, info, goal)
+        local tweenInfo = info or TweenInfo.new(0.22, Enum.EasingStyle.Circular, Enum.EasingDirection.Out)
+        local activeTween = TweenService:Create(item, tweenInfo, goal)
         activeTween:Play()
         return activeTween
     end
-
-    function TweenEngine:GetTransparencyProperty(item)
-        if item:IsA("Frame") or item:IsA("ScrollingFrame") then return {"BackgroundTransparency"}
-        elseif item:IsA("TextLabel") or item:IsA("TextButton") or item:IsA("TextBox") then return {"TextTransparency", "BackgroundTransparency"}
-        elseif item:IsA("ImageLabel") or item:IsA("ImageButton") then return {"ImageTransparency", "BackgroundTransparency"}
-        elseif item:IsA("UIStroke") then return {"Transparency"}
-        end
-        return nil
-    end
-
-    function TweenEngine:Fade(item, property, visibility, speed)
-        local currentTransparency = item[property]
-        item[property] = visibility and 1 or currentTransparency
-        local tween = self:Create(item, TweenInfo.new(speed or Library.FadeSpeed, Library.TweenSettings.Style, Library.TweenSettings.Direction), {
-            [property] = visibility and currentTransparency or 1
-        }, true)
-        
-        Library:Connect(tween.Completed, function()
-            if not visibility then 
-                task.wait()
-                item[property] = currentTransparency
-            end
-        end)
-        return tween
-    end
 end
 
--- Unified Wrapper Engine Object Definition
+-- Unified Wrapper Engine
 local InstanceWrapper = {} do
     InstanceWrapper.__index = InstanceWrapper
 
     function InstanceWrapper.New(className, properties)
         local wrapper = setmetatable({
             Instance = InstanceNew(className),
-            Properties = properties,
             Class = className
         }, InstanceWrapper)
 
@@ -162,48 +91,16 @@ local InstanceWrapper = {} do
         return wrapper
     end
 
-    function InstanceWrapper:Animate(info, goal)
-        if not self.Instance then return end
-        if not info then
-            for prop, val in pairs(goal) do self.Instance[prop] = val end
-            return
-        end
-        return TweenEngine:Create(self.Instance, info, goal, true)
-    end
-
-    function InstanceWrapper:SetVisibility(visible, speed)
-        local root = self.Instance
-        if visible then root.Visible = true end
-        
-        local objects = root:GetDescendants()
-        TableInsert(objects, root)
-
-        for _, obj in ipairs(objects) do
-            local properties = TweenEngine:GetTransparencyProperty(obj)
-            if properties then
-                for _, prop in ipairs(properties) do
-                    TweenEngine:Fade(obj, prop, not visible, speed)
-                end
-            end
-        end
-    end
-
     function InstanceWrapper:AddToTheme(properties)
-        if not self.Instance then return end
         Library:AddToTheme(self.Instance, properties)
         return self
-    end
-
-    function InstanceWrapper:Connect(eventName, callback, identifier)
-        if not self.Instance or not self.Instance[eventName] then return end
-        return Library:Connect(self.Instance[eventName], callback, identifier)
     end
 
     function InstanceWrapper:MakeDraggable()
         local gui = self.Instance
         local dragging, startPos, startMouse
 
-        self:Connect("InputBegan", function(input)
+        gui.InputBegan:Connect(function(input)
             if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
                 dragging = true
                 startPos = gui.Position
@@ -218,83 +115,16 @@ local InstanceWrapper = {} do
         Library:Connect(UserInputService.InputChanged, function(input)
             if not dragging or (input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch) then return end
             local delta = UserInputService:GetMouseLocation() - startMouse
-            local parentSize = gui.Parent.AbsoluteSize
-            
-            local newX = MathClamp(startPos.X.Offset + delta.X, -startPos.X.Scale * parentSize.X, parentSize.X - gui.AbsoluteSize.X - startPos.X.Scale * parentSize.X)
-            local newY = MathClamp(startPos.Y.Offset + delta.Y, -startPos.Y.Scale * parentSize.Y, parentSize.Y - gui.AbsoluteSize.Y - startPos.Y.Scale * parentSize.Y)
-            gui.Position = UDim2New(startPos.X.Scale, newX, startPos.Y.Scale, newY)
+            gui.Position = UDim2New(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
         end)
     end
-
-    function InstanceWrapper:Destroy()
-        if self.Instance then
-            self.Instance:Destroy()
-            self.Instance = nil
-        end
-    end
 end
 
--- Background Asynchronous Font Configuration Factory
-local AssetsAssetFactory = {} do
-    function AssetsAssetFactory:BootstrapFonts()
-        local fontSources = {
-            ["Verdana"]          = "https://github.com/Syqx906/ICheat-fonts/raw/refs/heads/main/verdana.ttf",
-            ["SmallestPixel"]    = "https://github.com/Syqx906/ICheat-fonts/raw/refs/heads/main/smallest_pixel-7.ttf",
-            ["ProggyClean"]      = "https://github.com/Syqx906/ICheat-fonts/raw/refs/heads/main/proggy-clean.ttf",
-            ["TahomaXP"]         = "https://github.com/Syqx906/ICheat-fonts/raw/refs/heads/main/windows-xp-tahoma.ttf",
-            ["Minecraftia"]      = "https://github.com/Syqx906/ICheat-fonts/raw/refs/heads/main/minecraftia-regular.ttf"
-        }
-
-        for name, url in pairs(fontSources) do
-            task.spawn(function()
-                local jsonPath = StringFormat("%s/%s.json", Library.Folders.Assets, name)
-                local ttfPath  = StringFormat("%s/%s.ttf", Library.Folders.Assets, name)
-                
-                if not isfile(jsonPath) then
-                    if not isfile(ttfPath) then
-                        local ok, data = pcall(game.HttpGet, game, url)
-                        if ok then writefile(ttfPath, data) else return end
-                    end
-                    local config = {
-                        name = name,
-                        faces = {{ name = "Regular", weight = 400, style = "Normal", assetId = getcustomasset(ttfPath) }}
-                    }
-                    writefile(jsonPath, HttpService:JSONEncode(config))
-                end
-                
-                local registeredFont = Font.new(getcustomasset(jsonPath))
-                if name == "Verdana" then Library.Font = registeredFont
-                elseif name == "TahomaXP" then Library.EspFont = registeredFont end
-                Library.Fonts[name] = registeredFont
-            end)
-        end
-        Library.Fonts["Gotham"] = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Medium)
-        if not Library.Font then Library.Font = Library.Fonts["Gotham"] end
-        if not Library.EspFont then Library.EspFont = Library.Fonts["Gotham"] end
-    end
-end
-AssetsAssetFactory:BootstrapFonts()
-
--- Infrastructure Lifecycle & API Management Methods
-function Library:Connect(event, callback, identifier)
-    self.UnnamedConnections = self.UnnamedConnections + 1
-    local trackingName = identifier or StringFormat("hook_conn_%d", self.UnnamedConnections)
-    local connectionObj = {
-        Event = event,
-        Callback = callback,
-        Name = trackingName,
-        Connection = event:Connect(callback)
-    }
-    TableInsert(self.Connections, connectionObj)
-    return connectionObj
-end
-
-function Library:SafeCall(func, ...)
-    local success, result = pcall(func, ...)
-    if not success then
-        warn("[icheat.hook Internal Exception Error]: " .. tostring(result))
-    end
-    return success, result
+-- Core Library Management Methods
+function Library:Connect(event, callback)
+    local conn = event:Connect(callback)
+    TableInsert(self.Connections, conn)
+    return conn
 end
 
 function Library:AddToTheme(uiInstance, structuralProperties)
@@ -305,143 +135,242 @@ function Library:AddToTheme(uiInstance, structuralProperties)
         end
     end
     TableInsert(self.ThemeItems, data)
-    self.ThemeMap[uiInstance] = data
 end
 
-function Library:UpdateThemeColor(key, newColor)
-    if not self.Theme[key] then return end
-    self.Theme[key] = newColor
-    for _, item in ipairs(self.ThemeItems) do
-        if item.Properties[key] then
-            for prop, boundKey in pairs(item.Properties) do
-                if boundKey == key then item.Instance[prop] = newColor end
-            end
-        end
-    end
-end
-
-function Library:IsMouseOverObject(wrappedInstance)
-    local inst = wrappedInstance.Instance
-    local mousePos = UserInputService:GetMouseLocation()
-    return mousePos.X >= inst.AbsolutePosition.X and mousePos.X <= inst.AbsolutePosition.X + inst.AbsoluteSize.X and
-           mousePos.Y >= inst.AbsolutePosition.Y and mousePos.Y <= inst.AbsolutePosition.Y + inst.AbsoluteSize.Y
-end
-
--- Universal Native Input Processing Thread Subsystem
-UserInputService.InputChanged:Connect(function(input)
-    if input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
-    if Library._activeSlider and Library._activeSlider.Sliding then
-        local slider = Library._activeSlider
-        local frame = slider.UIElements.SliderFrame.Instance
-        local relativeX = MathClamp((input.Position.X - frame.AbsolutePosition.X) / frame.AbsoluteSize.X, 0, 1)
-        slider:Set(((slider.Max - slider.Min) * relativeX) + slider.Min)
-    end
-    if Library._activeColorpicker then
-        local cp = Library._activeColorpicker
-        if cp.SlidingPalette then cp:UpdateFromMousePalette(input)
-        elseif cp.SlidingHue then cp:UpdateFromMouseHue(input)
-        elseif cp.SlidingAlpha then cp:UpdateFromMouseAlpha(input) end
-    end
-end)
-
--- Primary Container Hierarchy Setup
+-- Primary Container Setup
 Library.Holder = InstanceWrapper.New("ScreenGui", {
     Parent = gethui(),
     Name = HttpService:GenerateGUID(false),
     ZIndexBehavior = Enum.ZIndexBehavior.Global,
-    DisplayOrder = 10,
-    IgnoreGuiInset = true
+    ResetOnSpawn = false
 })
 
-Library.UnusedHolder = InstanceWrapper.New("ScreenGui", {
-    Parent = gethui(),
-    Enabled = false
-})
+-- Component Window Module
+function Library:CreateWindow(titleText)
+    local Window = { Tabs = {}, ActiveTab = nil }
 
-Library.NotifHolder = InstanceWrapper.New("Frame", {
-    Parent = Library.Holder.Instance,
-    AnchorPoint = Vector2New(1, 0),
-    Position = UDim2New(1, -20, 0, 20),
-    Size = UDim2New(0, 280, 1, -40),
-    BackgroundTransparency = 1
-})
-
-InstanceWrapper.New("UIListLayout", {
-    Parent = Library.NotifHolder.Instance,
-    SortOrder = Enum.SortOrder.LayoutOrder,
-    HorizontalAlignment = Enum.HorizontalAlignment.Right,
-    VerticalAlignment = Enum.VerticalAlignment.Top,
-    Padding = UDimNew(0, 8)
-})
-
--- Component Object Model: Premium Watermark Module
-function Library:CreateWatermark(titleText)
-    local waterObject = {}
-    local panel = InstanceWrapper.New("Frame", {
+    -- Main UI Window Frame
+    local MainFrame = InstanceWrapper.New("Frame", {
         Parent = self.Holder.Instance,
-        Position = UDim2New(0.5, -100, 0, 30),
-        Size = UDim2New(0, 200, 0, 32),
+        Position = UDim2New(0.3, 0, 0.25, 0),
+        Size = UDim2New(0, 500, 0, 360),
         BackgroundColor3 = self.Theme["Background 1"],
         BorderSizePixel = 0
     }):AddToTheme({BackgroundColor3 = "Background 1"})
+    MainFrame:MakeDraggable()
+    Window.Frame = MainFrame.Instance
 
-    local stroke = InstanceWrapper.New("UIStroke", {
-        Parent = panel.Instance,
-        Color = self.Theme["Accent"],
-        Thickness = 1,
-        ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    }):AddToTheme({Color = "Accent"})
+    -- Accent Border Top Line
+    InstanceWrapper.New("Frame", {
+        Parent = MainFrame.Instance,
+        Size = UDim2New(1, 0, 0, 2),
+        BackgroundColor3 = self.Theme["Accent"],
+        BorderSizePixel = 0
+    }):AddToTheme({BackgroundColor3 = "Accent"})
 
-    local visualGlow = InstanceWrapper.New("ImageLabel", {
-        Parent = panel.Instance,
-        AnchorPoint = Vector2New(0.5, 0.5),
-        Position = UDim2New(0.5, 0, 0.5, 0),
-        Size = UDim2New(1, 30, 1, 30),
-        BackgroundTransparency = 1,
-        Image = "rbxassetid://18245826428",
-        ImageColor3 = self.Theme["Accent"],
-        ImageTransparency = 1 - self.Theme["Glow Intensity"],
-        ScaleType = Enum.ScaleType.Slice,
-        SliceCenter = RectNew(21, 21, 79, 79),
-        ZIndex = -1
-    }):AddToTheme({ImageColor3 = "Accent"})
-
-    local label = InstanceWrapper.New("TextLabel", {
-        Parent = panel.Instance,
-        Size = UDim2New(1, 0, 1, 0),
+    -- Window Title Text Label
+    InstanceWrapper.New("TextLabel", {
+        Parent = MainFrame.Instance,
+        Position = UDim2New(0, 15, 0, 8),
+        Size = UDim2New(0, 200, 0, 20),
         BackgroundTransparency = 1,
         Text = titleText,
         TextColor3 = self.Theme["Text"],
         Font = Enum.Font.SourceSans,
         FontFace = self.Font,
-        TextSize = 13
+        TextSize = 14,
+        TextXAlignment = Enum.TextXAlignment.Left
     }):AddToTheme({TextColor3 = "Text"})
 
-    panel:MakeDraggable()
+    -- Sidebar Navigation Container
+    local NavigationContainer = InstanceWrapper.New("Frame", {
+        Parent = MainFrame.Instance,
+        Position = UDim2New(0, 12, 0, 36),
+        Size = UDim2New(0, 120, 1, -48),
+        BackgroundColor3 = self.Theme["Background 2"],
+        BorderSizePixel = 0
+    }):AddToTheme({BackgroundColor3 = "Background 2"})
 
-    function waterObject:SetText(newText)
-        label.Instance.Text = newText
-        local textBounds = label.Instance.TextBounds.X
-        panel.Instance.Size = UDim2New(0, textBounds + 30, 0, 32)
+    local NavList = InstanceWrapper.New("UIListLayout", {
+        Parent = NavigationContainer.Instance,
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        Padding = UDimNew(0, 4)
+    })
+
+    -- Interactive Client Tabs Section Area
+    local TabsArea = InstanceWrapper.New("Frame", {
+        Parent = MainFrame.Instance,
+        Position = UDim2New(0, 142, 0, 36),
+        Size = UDim2New(1, -154, 1, -48),
+        BackgroundTransparency = 1
+    })
+
+    function Window:CreateTab(tabName)
+        local Tab = { Elements = {} }
+
+        -- Clickable Tab Label Trigger
+        local TabButton = InstanceWrapper.New("TextButton", {
+            Parent = NavigationContainer.Instance,
+            Size = UDim2New(1, 0, 0, 28),
+            BackgroundColor3 = Library.Theme["Element"],
+            BackgroundTransparency = 1,
+            Text = tabName,
+            TextColor3 = Library.Theme["Inactive Text"],
+            Font = Enum.Font.SourceSans,
+            FontFace = Library.Font,
+            TextSize = 13,
+            AutoButtonColor = false
+        }):AddToTheme({TextColor3 = "Inactive Text"})
+
+        -- Individual Visual Section Panel Layer
+        local TabPanel = InstanceWrapper.New("ScrollingFrame", {
+            Parent = TabsArea.Instance,
+            Size = UDim2New(1, 0, 1, 0),
+            BackgroundTransparency = 1,
+            Visible = false,
+            CanvasSize = UDim2New(0, 0, 0, 0),
+            ScrollBarThickness = 2,
+            ScrollBarImageColor3 = Library.Theme["Accent"]
+        }):AddToTheme({ScrollBarImageColor3 = "Accent"})
+
+        InstanceWrapper.New("UIListLayout", {
+            Parent = TabPanel.Instance,
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Padding = UDimNew(0, 6)
+        })
+
+        function Tab:Show()
+            for _, t in pairs(Window.Tabs) do
+                t.Panel.Visible = false
+                t.Button.TextColor3 = Library.Theme["Inactive Text"]
+            end
+            TabPanel.Instance.Visible = true
+            TabButton.Instance.TextColor3 = Library.Theme["Text"]
+        end
+
+        TabButton.Instance.MouseButton1Click:Connect(function()
+            Tab:Show()
+        end)
+
+        -- Premium Interaction Toggle Component Creator Function
+        function Tab:CreateToggle(toggleLabelText, defaultState, callback)
+            local Toggle = { State = defaultState or false }
+
+            local BaseContainer = InstanceWrapper.New("Frame", {
+                Parent = TabPanel.Instance,
+                Size = UDim2New(1, -4, 0, 32),
+                BackgroundColor3 = Library.Theme["Element"],
+                BorderSizePixel = 0
+            }):AddToTheme({BackgroundColor3 = "Element"})
+
+            local TextDisplay = InstanceWrapper.New("TextLabel", {
+                Parent = BaseContainer.Instance,
+                Position = UDim2New(0, 34, 0, 0),
+                Size = UDim2New(1, -34, 1, 0),
+                BackgroundTransparency = 1,
+                Text = toggleLabelText,
+                TextColor3 = Library.Theme["Text"],
+                Font = Enum.Font.SourceSans,
+                FontFace = Library.Font,
+                TextSize = 13,
+                TextXAlignment = Enum.TextXAlignment.Left
+            }):AddToTheme({TextColor3 = "Text"})
+
+            -- Mechanical Status Checkbox Visual
+            local StatusIndicator = InstanceWrapper.New("Frame", {
+                Parent = BaseContainer.Instance,
+                Position = UDim2New(0, 10, 0, 8),
+                Size = UDim2New(0, 16, 0, 16),
+                BackgroundColor3 = Library.Theme["Background 1"],
+                BorderSizePixel = 1,
+                BorderColor3 = Library.Theme["Border"]
+            }):AddToTheme({BackgroundColor3 = "Background 1", BorderColor3 = "Border"})
+
+            local function UpdateVisualState()
+                TweenEngine:Create(StatusIndicator.Instance, nil, {
+                    BackgroundColor3 = Toggle.State and Library.Theme["Accent"] or Library.Theme["Background 1"]
+                })
+            end
+
+            BaseContainer.Instance.InputBegan:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                    Toggle.State = not Toggle.State
+                    UpdateVisualState()
+                    Library:SafeCall(callback, Toggle.State)
+                end
+            end)
+
+            UpdateVisualState()
+            return Toggle
+        end
+
+        Tab.Button = TabButton.Instance
+        Tab.Panel = TabPanel.Instance
+        TableInsert(Window.Tabs, Tab)
+
+        if #Window.Tabs == 1 then
+            Tab:Show()
+        end
+
+        return Tab
     end
 
-    function waterObject:SetVisible(state)
-        panel.Instance.Visible = state
-    end
-
-    waterObject:SetText(titleText)
-    return waterObject
+    return Window
 end
 
--- Clean Framework De-initialization Mechanics
+function Library:SafeCall(func, ...)
+    if not func then return end
+    local success, result = pcall(func, ...)
+    if not success then
+        warn("[icheat.hook Exception]: " .. tostring(result))
+    end
+end
+
 function Library:Unload()
     for _, conn in ipairs(self.Connections) do
-        if conn.Connection then conn.Connection:Disconnect() end
+        if conn then conn:Disconnect() end
     end
-    if self.Holder then self.Holder:Destroy() end
-    if self.UnusedHolder then self.UnusedHolder:Destroy() end
+    if self.Holder then self.Holder.Instance:Destroy() end
     getgenv().__icheathook_loaded = nil
     getgenv().__icheathook_lib = nil
 end
 
+-- Keybind Open / Close Thread Listener
+Library:Connect(UserInputService.InputBegan, function(input, processed)
+    if processed then return end
+    if input.KeyCode == Library.MenuKeybind then
+        Library.Toggled = not Library.Toggled
+        if getgenv().__icheathook_win then
+            getgenv().__icheathook_win.Visible = Library.Toggled
+        end
+    end
+end)
+
+
+-- ====================================================================
+-- AUTO-EXECUTION RUN TIME (Building the functional menu interface now)
+-- ====================================================================
+
+local MainUIWindow = Library:CreateWindow("icheat.hook premium framework")
+getgenv().__icheathook_win = MainUIWindow.Frame
+
+-- Tab One Structure Setup
+local CombatTab = MainUIWindow:CreateTab("Combat")
+CombatTab:CreateToggle("Enable Silent Aim", true, function(state)
+    print("Silent Aim set to:", state)
+end)
+CombatTab:CreateToggle("Vector Prediction Target Lock", false, function(state)
+    print("Prediction Target set to:", state)
+end)
+
+-- Tab Two Structure Setup
+local VisualsTab = MainUIWindow:CreateTab("Visuals / ESP")
+VisualsTab:CreateToggle("Render Box Outline", false, function(state)
+    print("ESP Boxes set to:", state)
+end)
+VisualsTab:CreateToggle("Show Name Labels", false, function(state)
+    print("ESP Names set to:", state)
+end)
+
+print("[icheat.hook] Framework compiled and opened. Press RightShift to Minimize.")
 return Library
